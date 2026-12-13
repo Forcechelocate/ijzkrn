@@ -1,0 +1,466 @@
+package one.mixin.android.ui.wallet.alert
+
+import android.content.Context
+import android.graphics.Rect
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.Button
+import androidx.compose.material.ButtonDefaults
+import androidx.compose.material.CircularProgressIndicator
+import androidx.compose.material.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import kotlinx.coroutines.launch
+import one.mixin.android.R
+import one.mixin.android.compose.theme.MixinAppTheme
+import one.mixin.android.extension.priceFormat
+import one.mixin.android.ui.home.web3.components.PageScaffold
+import one.mixin.android.ui.wallet.alert.components.AlertFrequencySelector
+import one.mixin.android.ui.wallet.alert.components.AlertTypeSelector
+import one.mixin.android.ui.wallet.alert.components.PercentagesRow
+import one.mixin.android.ui.wallet.alert.components.cardBackground
+import one.mixin.android.ui.wallet.alert.vo.Alert
+import one.mixin.android.ui.wallet.alert.vo.AlertFrequency
+import one.mixin.android.ui.wallet.alert.vo.AlertRequest
+import one.mixin.android.ui.wallet.alert.vo.AlertType
+import one.mixin.android.ui.wallet.alert.vo.AlertUpdateRequest
+import one.mixin.android.ui.wallet.alert.vo.CoinItem
+import one.mixin.android.ui.wallet.alert.vo.InputError
+import one.mixin.android.ui.wallet.components.AssetPriceHeader
+import one.mixin.android.vo.Fiats
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.util.Locale
+
+fun Modifier.draw9Patch(
+    context: Context,
+    @DrawableRes ninePatchRes: Int,
+) = this.drawWithCache {
+    val ninePatch = ContextCompat.getDrawable(context, ninePatchRes)?.apply {
+        bounds = Rect(0, 0, size.width.toInt(), size.height.toInt())
+    }
+    onDrawBehind {
+        if (ninePatch != null) {
+            drawIntoCanvas { ninePatch.draw(it.nativeCanvas) }
+        }
+    }
+}
+
+private fun isPriceAlertType(type: AlertType): Boolean =
+    type == AlertType.PRICE_REACHED || type == AlertType.PRICE_DECREASED || type == AlertType.PRICE_INCREASED
+
+private fun isValidAlertDecimalInput(
+    text: String,
+    maxDecimalPlaces: Int? = null,
+): Boolean {
+    if (text.isEmpty()) return true
+    if (text.count { it == '.' } > 1) return false
+    if (!text.all { it in '0'..'9' || it == '.' }) return false
+    if (maxDecimalPlaces != null && text.substringAfter('.', "").length > maxDecimalPlaces) return false
+    return true
+}
+
+private fun validateAlertInput(
+    rawValue: String,
+    alertType: AlertType,
+    currentPrice: BigDecimal,
+    maxPrice: BigDecimal,
+    minPrice: BigDecimal,
+): InputError? {
+    if (rawValue.isEmpty()) return null
+    if (isPriceAlertType(alertType)) {
+        val newPrice = rawValue.replace(",", "").toBigDecimalOrNull() ?: return null
+        return when {
+            alertType != AlertType.PRICE_REACHED && newPrice == currentPrice -> InputError.EQUALS_CURRENT_PRICE
+            newPrice > maxPrice -> InputError.EXCEEDS_MAX_PRICE
+            newPrice < minPrice -> InputError.BELOW_MIN_PRICE
+            alertType == AlertType.PRICE_DECREASED && newPrice > currentPrice -> InputError.MUST_BE_LESS_THAN_CURRENT_PRICE
+            alertType == AlertType.PRICE_INCREASED && newPrice < currentPrice -> InputError.MUST_BE_GREATER_THAN_CURRENT_PRICE
+            else -> null
+        }
+    }
+    val stripped = rawValue.removeSuffix("%")
+    if (stripped == "0.0") return null
+    val percentage = stripped.toBigDecimalOrNull()?.setScale(2, RoundingMode.DOWN) ?: return null
+    return if (alertType == AlertType.PERCENTAGE_INCREASED) {
+        when {
+            percentage.toFloat() > 1000f -> InputError.INCREASE_TOO_HIGH
+            percentage.toFloat() < 0.01f -> InputError.INCREASE_TOO_LOW
+            else -> null
+        }
+    } else {
+        when {
+            percentage.toFloat() > 99.99f -> InputError.DECREASE_TOO_HIGH
+            percentage.toFloat() < 0.01f -> InputError.DECREASE_TOO_LOW
+            else -> null
+        }
+    }
+}
+
+@Composable
+fun AlertEditPage(
+    coin: CoinItem?,
+    alert: Alert?,
+    onAdd: (CoinItem) -> Unit,
+    pop: () -> Unit,
+    onSaved: (Boolean, String, String) -> Unit,
+    onShowTypeSelector: (AlertType, (AlertType) -> Unit) -> Unit,
+    onShowFrequencySelector: (AlertFrequency, (AlertFrequency) -> Unit) -> Unit,
+) {
+    MixinAppTheme {
+        val coroutineScope = rememberCoroutineScope()
+        if (coin != null) {
+            val context = LocalContext.current
+            val currentPrice = BigDecimal(coin.currentPrice)
+            var selectedAlertType by rememberSaveable { mutableStateOf(alert?.type ?: AlertType.PRICE_REACHED) }
+            val isPriceType = isPriceAlertType(selectedAlertType)
+            val initialInput = remember(alert, currentPrice) {
+                val initialType = alert?.type ?: AlertType.PRICE_REACHED
+                val raw = alert?.rawValue ?: currentPrice.toPlainString()
+                if (isPriceAlertType(initialType)) raw else raw.removeSuffix("%")
+            }
+            val alertValueState = rememberTextFieldState(initialText = initialInput)
+            val alertValue = alertValueState.text.toString()
+            val maxPrice = currentPrice.multiply(BigDecimal(100))
+            val minPrice = currentPrice.divide(BigDecimal(100))
+            val focusManager = LocalFocusManager.current
+            val keyboardController = LocalSoftwareKeyboardController.current
+            var selectedAlertFrequency by rememberSaveable { mutableStateOf(alert?.frequency ?: AlertFrequency.ONCE) }
+            var isLoading by remember { mutableStateOf(false) }
+            val inputError = remember(alertValue, selectedAlertType, currentPrice, maxPrice, minPrice) {
+                validateAlertInput(alertValue, selectedAlertType, currentPrice, maxPrice, minPrice)
+            }
+            val viewModel = hiltViewModel<AlertViewModel>()
+            PageScaffold(
+                    title = stringResource(id = if (alert == null) R.string.Add_Alert else R.string.Edit_Alert),
+                    verticalScrollable = false,
+                    pop = pop,
+                ) {
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 10.dp)
+                            .verticalScroll(rememberScrollState())
+                            .imePadding(),
+                        horizontalAlignment = Alignment.Start,
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth(), horizontalAlignment = Alignment.Start
+                        ) {
+                            AssetPriceHeader(
+                                iconUrl = coin.iconUrl,
+                                title = coin.symbol,
+                                price = "${currentPrice.priceFormat()} USD",
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            AlertTypeSelector(selectedType = selectedAlertType) {
+                                onShowTypeSelector(selectedAlertType) { newType ->
+                                    if (selectedAlertType != newType) {
+                                        alertValueState.clearText()
+                                        selectedAlertType = newType
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .cardBackground(MixinAppTheme.colors.background, MixinAppTheme.colors.borderColor)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp)
+                                        .padding(top = 19.dp, bottom = 22.dp)
+                                ) {
+                                    Text(
+                                        text = if (selectedAlertType in listOf(AlertType.PRICE_REACHED, AlertType.PRICE_DECREASED, AlertType.PRICE_INCREASED)) {
+                                            stringResource(R.string.price_in_currency, "USD")
+                                        } else {
+                                            stringResource(R.string.Value)
+                                        }, fontSize = 12.sp, color = MixinAppTheme.colors.textAssist
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    val focusRequester = remember { FocusRequester() }
+                                    val interactionSource = remember { MutableInteractionSource() }
+                                    val focused = remember { mutableStateOf(false) }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    BasicTextField(
+                                        state = alertValueState,
+                                        inputTransformation = InputTransformation {
+                                            val current = asCharSequence().toString()
+                                            val sanitized = if (isPriceType) current.replace(",", "") else current.removeSuffix("%")
+                                            val maxDecimals = if (isPriceType) null else 2
+                                            if (!isValidAlertDecimalInput(sanitized, maxDecimals)) {
+                                                revertAllChanges()
+                                            } else if (sanitized != current) {
+                                                replace(0, length, sanitized)
+                                            }
+                                        },
+                                        outputTransformation = if (!isPriceType) {
+                                            OutputTransformation {
+                                                if (length > 0) {
+                                                    append('%')
+                                                }
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        lineLimits = TextFieldLineLimits.SingleLine,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .focusRequester(focusRequester)
+                                            .onFocusChanged {
+                                                if (it.isFocused) {
+                                                    keyboardController?.show()
+                                                }
+                                                focused.value = it.isFocused
+                                            },
+                                        interactionSource = interactionSource,
+                                        keyboardOptions = KeyboardOptions.Default.copy(keyboardType = KeyboardType.Number),
+                                        textStyle = TextStyle(
+                                            fontSize = 16.sp,
+                                            lineHeight = 16.sp,
+                                            color = if (inputError != null) Color(0xFFDB454F) else MixinAppTheme.colors.textPrimary,
+                                            textAlign = TextAlign.Start,
+                                        ),
+                                        decorator = { innerTextField ->
+                                            if (alertValue.isEmpty()) {
+                                                Text(
+                                                    if (selectedAlertType in listOf(AlertType.PRICE_REACHED, AlertType.PRICE_DECREASED, AlertType.PRICE_INCREASED)) {
+                                                        "0.00"
+                                                    } else {
+                                                        "0.00%"
+                                                    },
+                                                    fontSize = 16.sp,
+                                                    lineHeight = 16.sp,
+                                                    color = MixinAppTheme.colors.textAssist,
+                                                )
+                                            }
+                                            if (selectedAlertType in listOf(AlertType.PERCENTAGE_DECREASED, AlertType.PERCENTAGE_INCREASED) || Fiats.getRate() == 1.0) {
+                                                innerTextField()
+                                            } else {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Box(modifier = Modifier.weight(1f)) {
+                                                        innerTextField()
+                                                    }
+
+                                                    Text(
+                                                        text = runCatching { "${BigDecimal(alertValue.replace(",", "")).multiply(BigDecimal(Fiats.getRate())).priceFormat()} ${Fiats.getAccountCurrencyAppearance()}" }.getOrNull() ?: "",
+                                                        fontSize = 12.sp,
+                                                        color = MixinAppTheme.colors.textAssist,
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .padding(start = 8.dp),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        textAlign = TextAlign.End
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            if (inputError != null) {
+                                Column(modifier = Modifier.padding(horizontal = 10.dp)) {
+                                    Text(
+                                        text = when (inputError) {
+                                            InputError.EQUALS_CURRENT_PRICE -> stringResource(R.string.error_equals_current_price)
+                                            InputError.EXCEEDS_MAX_PRICE -> stringResource(R.string.error_exceeds_max_price)
+                                            InputError.BELOW_MIN_PRICE -> stringResource(R.string.error_below_min_price)
+                                            InputError.MUST_BE_LESS_THAN_CURRENT_PRICE -> stringResource(R.string.error_must_be_less_than_current_price)
+                                            InputError.MUST_BE_GREATER_THAN_CURRENT_PRICE -> stringResource(R.string.error_must_be_greater_than_current_price)
+                                            InputError.INCREASE_TOO_HIGH -> stringResource(R.string.error_increase_too_high)
+                                            InputError.INCREASE_TOO_LOW -> stringResource(R.string.error_increase_too_low)
+                                            InputError.DECREASE_TOO_HIGH -> stringResource(R.string.error_decrease_too_high)
+                                            InputError.DECREASE_TOO_LOW -> stringResource(R.string.error_decrease_too_low)
+                                        },
+                                        color = Color(0xFFDB454F),
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                            }
+
+                            PercentagesRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp), selectedAlertType
+                            ) { percentage ->
+                                if (isPriceType) {
+                                    val newPrice = currentPrice.multiply(BigDecimal.ONE.add(percentage.toBigDecimal()))
+                                    alertValueState.setTextAndPlaceCursorAtEnd(newPrice.toPlainString())
+                                } else {
+                                    alertValueState.setTextAndPlaceCursorAtEnd(
+                                        when (percentage) {
+                                            0.2f -> "20"
+                                            0.1f -> "10"
+                                            0.05f -> "5"
+                                            -0.05f -> "5"
+                                            -0.1f -> "10"
+                                            else -> "20"
+                                        }
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            AlertFrequencySelector(selectedAlertFrequency) {
+                                onShowFrequencySelector(selectedAlertFrequency) { newFrequency ->
+                                    if (selectedAlertFrequency != newFrequency) {
+                                        selectedAlertFrequency = newFrequency
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(28.dp))
+
+                        val enable = inputError == null &&
+                            alertValue.isNotBlank() &&
+                            (alertValue.removeSuffix("%").toBigDecimalOrNull() ?: BigDecimal.ZERO).compareTo(BigDecimal.ZERO) != 0
+                        Button(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .align(alignment = Alignment.CenterHorizontally),
+                            enabled = !isLoading && enable,
+                            onClick = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+
+                                coroutineScope.launch {
+                                    isLoading = true
+                                    if (alert != null) {
+                                        val alertRequest = AlertUpdateRequest(
+                                            type = selectedAlertType.value,
+                                            value = if (!isPriceType) {
+                                                alertValue.let {
+                                                    (it.removeSuffix("%").toBigDecimal().divide(BigDecimal(100))).toPlainString()
+                                                }
+                                            } else {
+                                                alertValue.replace(",", "")
+                                            },
+                                            frequency = selectedAlertFrequency.value,
+                                            action = "update"
+                                        )
+                                        val re = viewModel.updateAlert(alert.alertId, alertRequest)
+                                        if (re?.isSuccess == true) {
+                                            onSaved(false, selectedAlertFrequency.value, selectedAlertType.value)
+                                        }
+                                    } else {
+                                        val alertRequest = AlertRequest(
+                                            coinId = coin.coinId,
+                                            type = selectedAlertType.value,
+                                            value = if (!isPriceType) {
+                                                alertValue.let {
+                                                    (it.removeSuffix("%").toBigDecimal().divide(BigDecimal(100))).toPlainString()
+                                                }
+                                            } else {
+                                                alertValue.replace(",", "")
+                                            },
+                                            frequency = selectedAlertFrequency.value,
+                                            lang = Locale.getDefault().language,
+                                        )
+                                        val re = viewModel.add(alertRequest)
+                                        if (re?.isSuccess == true) {
+                                            onAdd.invoke(coin)
+                                            onSaved(true, selectedAlertFrequency.value, selectedAlertType.value)
+                                        }
+                                    }
+                                    isLoading = false
+
+                                }
+                            },
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                backgroundColor = if (enable) MixinAppTheme.colors.accent else MixinAppTheme.colors.backgroundGrayLight,
+                            ),
+                            shape = RoundedCornerShape(32.dp),
+                            elevation = ButtonDefaults.elevation(
+                                pressedElevation = 0.dp,
+                                defaultElevation = 0.dp,
+                                hoveredElevation = 0.dp,
+                                focusedElevation = 0.dp,
+                            ),
+                        ) {
+                            Box(modifier = Modifier.padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
+                                if (isLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = Color.White,
+                                    )
+                                }
+                                Text(
+                                    modifier = Modifier.alpha(if (isLoading) 0f else 1f),
+                                    text = stringResource(if (alert == null) R.string.Add_Alert else R.string.Save),
+                                    color = if (enable) Color.White else MixinAppTheme.colors.textAssist,
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+                }
+        }
+    }
+}

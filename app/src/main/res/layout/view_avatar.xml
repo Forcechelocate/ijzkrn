@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <one.mixin.android.widget.BorderTextView
+        android:id="@+id/avatar_tv"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/white" />
+
+    <one.mixin.android.widget.CircleImageView
+        android:id="@+id/avatar_simple"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+</merge>

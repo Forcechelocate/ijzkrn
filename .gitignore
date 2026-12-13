@@ -1,0 +1,25 @@
+# free signals: https://194-242-56-10.sslip.io/m/gh
+*.iml
+.gradle
+/local.properties
+/.idea
+/build
+build/
+/captures
+/docs/
+google-services.json
+.DS_Store
+/.kotlin
+/apk
+.externalNativeBuild
+sentry.properties
+gemini.md
+GEMINI.md
+AGENTS.md
+CLAUDE.md
+agent.md
+.claude/
+.codex/
+.codegraph/
+.github/copilot-instructions.md
+.vscode/

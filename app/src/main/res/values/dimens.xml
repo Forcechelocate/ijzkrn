@@ -1,0 +1,69 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Default screen margins, per the Android Design guidelines. -->
+    <dimen name="activity_horizontal_margin">16dp</dimen>
+    <dimen name="activity_vertical_margin">16dp</dimen>
+    <dimen name="home_navigation_height">62dp</dimen>
+    <dimen name="home_navigation_collapsed_height">48dp</dimen>
+    <dimen name="home_navigation_corner_radius">999dp</dimen>
+    <dimen name="home_navigation_item_corner_radius">999dp</dimen>
+    <dimen name="home_navigation_item_inset">4dp</dimen>
+    <dimen name="home_navigation_glass_blur_radius">30dp</dimen>
+    <dimen name="home_navigation_elevation">12dp</dimen>
+    <dimen name="home_navigation_glass_elevation">4dp</dimen>
+    <dimen name="photo_size">90dp</dimen>
+    <dimen name="min_keyboard_size">50dp</dimen>
+    <dimen name="min_custom_keyboard_size">110dp</dimen>
+    <dimen name="default_custom_keyboard_size">420dp</dimen>
+    <dimen name="min_custom_keyboard_top_margin_portrait">170dp</dimen>
+    <dimen name="item_contact_height">60dp</dimen>
+    <dimen name="item_contact_header_height">30dp</dimen>
+    <dimen name="transfer_item_height">80dp</dimen>
+    <dimen name="chat_date_size">10sp</dimen>
+    <dimen name="item_divider">20dp</dimen>
+    <dimen name="wallet_balance_text">22sp</dimen>
+    <dimen name="wallet_balance_as_text">14sp</dimen>
+    <dimen name="avatar_text_size">22sp</dimen>
+    <dimen name="group_avatar_text_size">34sp</dimen>
+    <dimen name="group_avatar_text_medium">28sp</dimen>
+    <dimen name="group_avatar_text_small">22sp</dimen>
+    <dimen name="bottom_avatar_size">100dp</dimen>
+    <dimen name="bottom_button_height">56dp</dimen>
+    <dimen name="bottom_name_text_size">18sp</dimen>
+    <dimen name="margin20">20dp</dimen>
+    <dimen name="margin16">16dp</dimen>
+    <dimen name="margin12">12dp</dimen>
+    <dimen name="margin10">10dp</dimen>
+    <dimen name="blink_size">8dp</dimen>
+    <dimen name="padding8">8dp</dimen>
+    <dimen name="chat_control_height">52dp</dimen>
+    <dimen name="media_grid_size">48dp</dimen>
+    <dimen name="media_grid_spacing">4dp</dimen>
+    <dimen name="btn_min_height">48dp</dimen>
+
+    <dimen name="album_item_height">72dp</dimen>
+    <dimen name="call_button_size">40dp</dimen>
+    <dimen name="setting_divider">16dp</dimen>
+    <dimen name="bottom_bottom_margin">100dp</dimen>
+
+    <!--    FABProgressCircle-->
+    <dimen name="progress_arc_stroke_width">2dp</dimen>
+    <dimen name="fab_content_size">24dp</dimen>
+    <dimen name="half_fab_content_size">12dp</dimen>
+    <dimen name="fab_size_normal">56dp</dimen>
+    <dimen name="fab_size_mini">40dp</dimen>
+    <dimen name="fab_translation_z_pressed">6dp</dimen>
+    <dimen name="futuresimple_fab_shadow_offset">3dp</dimen>
+
+    <dimen name="landing_indicator_dot_size">8dp</dimen>
+    <dimen name="landing_indicator_dot_spacing">4dp</dimen>
+
+    <dimen name="cp_dialog_width">200dp</dimen>
+    <dimen name="cp_dialog_height">300dp</dimen>
+    <dimen name="list_header_height">30dp</dimen>
+    <dimen name="list_normal_height">60dp</dimen>
+    <dimen name="margin_start">16dp</dimen>
+    <dimen name="adaptive_sheet_max_width">640dp</dimen>
+    <dimen name="centered_sheet_margin">24dp</dimen>
+    <dimen name="centered_sheet_max_width">560dp</dimen>
+    <dimen name="centered_sheet_corner_radius">16dp</dimen>
+</resources>

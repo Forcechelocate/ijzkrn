@@ -1,0 +1,75 @@
+<!-- 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh -->
+<html>
+
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <style>
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: visible;
+        }
+
+        form, #html_element {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+        }
+    </style>
+    #gt
+    <script type="text/javascript">
+
+        var postToken = function (response) {
+            window.MixinContext.postToken(response);
+        }
+
+        var postMessage = function (value) {
+            window.MixinContext.postMessage(value);
+        }
+
+        var renderCallback = {
+            'sitekey': '#apiKey',
+            'callback': postToken,
+            'expired-callback': postMessage,
+            'error-callback': postMessage,
+            'size': 'invisible'
+        }
+
+        var onGCaptchaLoad = function () {
+            grecaptcha.render('html_element', window.renderCallback);
+            grecaptcha.execute();
+        }
+
+        var onHCaptchaLoad = function () {
+            var widgetID = hcaptcha.render('html_element', window.renderCallback);
+            hcaptcha.execute(widgetID);
+        }
+
+        var initGTCaptcha = function() {
+            initGeetest4({
+                captchaId: '#apiKey',
+                product: 'bind',
+                hideBar: ['close']
+            }, function(captcha) {
+                captcha.onReady(function(){
+                    captcha.showCaptcha();
+                }).onSuccess(function(){
+                    var result = captcha.getValidate();
+                    postToken(JSON.stringify(result));
+                }).onClose(function () {
+                    postMessage("gt_close");
+                });
+            });
+        };
+    </script>
+</head>
+
+<body>
+<form action="?" method="POST" style="hidden">
+    <div id="html_element"></div>
+</form>
+<script src="#src" async defer>
+</script>
+</body>
+</html>
